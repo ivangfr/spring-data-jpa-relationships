@@ -1,12 +1,28 @@
 package com.ivanfranchin.springdatajparelationships.onetomany.simplepk.service;
 
+import com.ivanfranchin.springdatajparelationships.onetomany.simplepk.exception.DishNotFoundException;
 import com.ivanfranchin.springdatajparelationships.onetomany.simplepk.model.Dish;
+import com.ivanfranchin.springdatajparelationships.onetomany.simplepk.repository.DishRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface DishService {
+@RequiredArgsConstructor
+@Service
+public class DishService {
 
-  Dish validateAndGetDish(Long dishId, Long restaurantId);
+  private final DishRepository dishRepository;
 
-  Dish saveDish(Dish dish);
+  public Dish validateAndGetDish(Long dishId, Long restaurantId) {
+    return dishRepository
+        .findByIdAndRestaurantId(dishId, restaurantId)
+        .orElseThrow(() -> new DishNotFoundException(dishId, restaurantId));
+  }
 
-  void deleteDish(Dish dish);
+  public Dish saveDish(Dish dish) {
+    return dishRepository.save(dish);
+  }
+
+  public void deleteDish(Dish dish) {
+    dishRepository.delete(dish);
+  }
 }

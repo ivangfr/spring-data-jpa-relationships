@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.manytomany.compositepkextracolumn.service;
 
+import com.ivanfranchin.springdatajparelationships.manytomany.compositepkextracolumn.exception.StudentNotFoundException;
 import com.ivanfranchin.springdatajparelationships.manytomany.compositepkextracolumn.model.Student;
+import com.ivanfranchin.springdatajparelationships.manytomany.compositepkextracolumn.repository.StudentRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface StudentService {
+@RequiredArgsConstructor
+@Service
+public class StudentService {
 
-  Student validateAndGetStudent(Long id);
+  private final StudentRepository studentRepository;
 
-  Student saveStudent(Student student);
+  public Student validateAndGetStudent(Long id) {
+    return studentRepository.findById(id).orElseThrow(() -> new StudentNotFoundException(id));
+  }
 
-  void deleteStudent(Student student);
+  public Student saveStudent(Student student) {
+    return studentRepository.save(student);
+  }
+
+  public void deleteStudent(Student student) {
+    studentRepository.delete(student);
+  }
 }

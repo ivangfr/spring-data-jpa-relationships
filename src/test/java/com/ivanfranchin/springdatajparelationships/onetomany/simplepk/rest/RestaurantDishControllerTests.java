@@ -17,16 +17,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties =
@@ -34,9 +31,9 @@ import org.springframework.http.ResponseEntity;
 // workaround for tests;
 // not for production
 @ImportTestcontainers(MyContainers.class)
-class RestaurantDishControllerTest implements MyContainers {
+class RestaurantDishControllerTests implements MyContainers {
 
-  @Autowired private TestRestTemplate testRestTemplate;
+  @Autowired private RestTestClient restTestClient;
 
   @Autowired private RestaurantRepository restaurantRepository;
 
@@ -53,31 +50,42 @@ class RestaurantDishControllerTest implements MyContainers {
     Restaurant restaurant = restaurantRepository.save(getDefaultRestaurant());
 
     String url = String.format(API_RESTAURANTS_RESTAURANT_ID_URL, restaurant.getId());
-    ResponseEntity<RestaurantResponse> responseEntity =
-        testRestTemplate.getForEntity(url, RestaurantResponse.class);
+    RestaurantResponse restaurantResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(RestaurantResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(restaurant.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(restaurant.getName());
-    assertThat(responseEntity.getBody().dishes().size()).isEqualTo(0);
+    assertThat(restaurantResponse.id()).isEqualTo(restaurant.getId());
+    assertThat(restaurantResponse.name()).isEqualTo(restaurant.getName());
+    assertThat(restaurantResponse.dishes().size()).isEqualTo(0);
   }
 
   @Test
   void testCreateRestaurant() {
     CreateRestaurantRequest createRestaurantRequest = new CreateRestaurantRequest("Happy Pizza");
-    ResponseEntity<RestaurantResponse> responseEntity =
-        testRestTemplate.postForEntity(
-            API_RESTAURANTS_URL, createRestaurantRequest, RestaurantResponse.class);
+    RestaurantResponse restaurantResponse =
+        restTestClient
+            .post()
+            .uri(API_RESTAURANTS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createRestaurantRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(RestaurantResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createRestaurantRequest.name());
-    assertThat(responseEntity.getBody().dishes().size()).isEqualTo(0);
+    assertThat(restaurantResponse.id()).isNotNull();
+    assertThat(restaurantResponse.name()).isEqualTo(createRestaurantRequest.name());
+    assertThat(restaurantResponse.dishes().size()).isEqualTo(0);
 
     Optional<Restaurant> restaurantOptional =
-        restaurantRepository.findById(responseEntity.getBody().id());
+        restaurantRepository.findById(restaurantResponse.id());
     assertThat(restaurantOptional.isPresent()).isTrue();
     restaurantOptional.ifPresent(
         r -> assertThat(r.getName()).isEqualTo(createRestaurantRequest.name()));
@@ -88,16 +96,22 @@ class RestaurantDishControllerTest implements MyContainers {
     Restaurant restaurant = restaurantRepository.save(getDefaultRestaurant());
     UpdateRestaurantRequest updateRestaurantRequest = new UpdateRestaurantRequest("Happy Burger");
 
-    HttpEntity<UpdateRestaurantRequest> requestUpdate = new HttpEntity<>(updateRestaurantRequest);
     String url = String.format(API_RESTAURANTS_RESTAURANT_ID_URL, restaurant.getId());
-    ResponseEntity<RestaurantResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, RestaurantResponse.class);
+    RestaurantResponse restaurantResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateRestaurantRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(RestaurantResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(restaurant.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(updateRestaurantRequest.name());
-    assertThat(responseEntity.getBody().dishes().size()).isEqualTo(0);
+    assertThat(restaurantResponse.id()).isEqualTo(restaurant.getId());
+    assertThat(restaurantResponse.name()).isEqualTo(updateRestaurantRequest.name());
+    assertThat(restaurantResponse.dishes().size()).isEqualTo(0);
 
     Optional<Restaurant> restaurantOptional = restaurantRepository.findById(restaurant.getId());
     assertThat(restaurantOptional.isPresent()).isTrue();
@@ -110,10 +124,7 @@ class RestaurantDishControllerTest implements MyContainers {
     Restaurant restaurant = restaurantRepository.save(getDefaultRestaurant());
 
     String url = String.format(API_RESTAURANTS_RESTAURANT_ID_URL, restaurant.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Restaurant> restaurantOptional = restaurantRepository.findById(restaurant.getId());
     assertThat(restaurantOptional.isPresent()).isFalse();
@@ -130,13 +141,18 @@ class RestaurantDishControllerTest implements MyContainers {
     String url =
         String.format(
             API_RESTAURANTS_RESTAURANT_ID_DISHES_DISH_ID_URL, restaurant.getId(), dish.getId());
-    ResponseEntity<DishResponse> responseEntity =
-        testRestTemplate.getForEntity(url, DishResponse.class);
+    DishResponse dishResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(DishResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(dish.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(dish.getName());
+    assertThat(dishResponse.id()).isEqualTo(dish.getId());
+    assertThat(dishResponse.name()).isEqualTo(dish.getName());
   }
 
   @Test
@@ -145,29 +161,34 @@ class RestaurantDishControllerTest implements MyContainers {
     CreateDishRequest createDishRequest = new CreateDishRequest("Pizza Salami");
 
     String url = String.format(API_RESTAURANTS_RESTAURANT_ID_DISHES_URL, restaurant.getId());
-    ResponseEntity<DishResponse> responseEntity =
-        testRestTemplate.postForEntity(url, createDishRequest, DishResponse.class);
+    DishResponse dishResponse =
+        restTestClient
+            .post()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createDishRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(DishResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createDishRequest.name());
+    assertThat(dishResponse.id()).isNotNull();
+    assertThat(dishResponse.name()).isEqualTo(createDishRequest.name());
 
-    Optional<Dish> dishOptional = dishRepository.findById(responseEntity.getBody().id());
+    Optional<Dish> dishOptional = dishRepository.findById(dishResponse.id());
     assertThat(dishOptional.isPresent()).isTrue();
-    dishOptional.ifPresent(
-        d -> {
-          assertThat(d.getRestaurant().getId()).isEqualTo(restaurant.getId());
-          assertThat(d.getName()).isEqualTo(createDishRequest.name());
-        });
+    dishOptional.ifPresent(d -> {
+      assertThat(d.getRestaurant().getId()).isEqualTo(restaurant.getId());
+      assertThat(d.getName()).isEqualTo(createDishRequest.name());
+    });
 
     Optional<Restaurant> restaurantOptional = restaurantRepository.findById(restaurant.getId());
     assertThat(restaurantOptional.isPresent()).isTrue();
-    restaurantOptional.ifPresent(
-        r -> {
-          assertThat(r.getDishes().size()).isEqualTo(1);
-          dishOptional.ifPresent(d -> assertThat(r.getDishes().contains(d)).isTrue());
-        });
+    restaurantOptional.ifPresent(r -> {
+      assertThat(r.getDishes().size()).isEqualTo(1);
+      dishOptional.ifPresent(d -> assertThat(r.getDishes().contains(d)).isTrue());
+    });
   }
 
   @Test
@@ -180,17 +201,23 @@ class RestaurantDishControllerTest implements MyContainers {
 
     UpdateDishRequest updateDishRequest = new UpdateDishRequest("Pizza Fungi");
 
-    HttpEntity<UpdateDishRequest> requestUpdate = new HttpEntity<>(updateDishRequest);
     String url =
         String.format(
             API_RESTAURANTS_RESTAURANT_ID_DISHES_DISH_ID_URL, restaurant.getId(), dish.getId());
-    ResponseEntity<DishResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, DishResponse.class);
+    DishResponse dishResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateDishRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(DishResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(dish.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(updateDishRequest.name());
+    assertThat(dishResponse.id()).isEqualTo(dish.getId());
+    assertThat(dishResponse.name()).isEqualTo(updateDishRequest.name());
 
     Optional<Dish> dishOptional = dishRepository.findById(dish.getId());
     assertThat(dishOptional.isPresent()).isTrue();
@@ -208,21 +235,17 @@ class RestaurantDishControllerTest implements MyContainers {
     String url =
         String.format(
             API_RESTAURANTS_RESTAURANT_ID_DISHES_DISH_ID_URL, restaurant.getId(), dish.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Dish> dishOptional = dishRepository.findById(dish.getId());
     assertThat(dishOptional.isPresent()).isFalse();
 
     Optional<Restaurant> restaurantOptional = restaurantRepository.findById(restaurant.getId());
     assertThat(restaurantOptional.isPresent()).isTrue();
-    restaurantOptional.ifPresent(
-        r -> {
-          assertThat(r.getDishes().size()).isEqualTo(0);
-          assertThat(r.getDishes().contains(dish)).isFalse();
-        });
+    restaurantOptional.ifPresent(r -> {
+      assertThat(r.getDishes().size()).isEqualTo(0);
+      assertThat(r.getDishes().contains(dish)).isFalse();
+    });
   }
 
   private Restaurant getDefaultRestaurant() {

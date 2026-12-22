@@ -19,15 +19,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties =
@@ -35,9 +33,9 @@ import org.springframework.http.ResponseEntity;
 // workaround for tests;
 // not for production
 @ImportTestcontainers(MyContainers.class)
-class ReviewerArticleControllerTest implements MyContainers {
+class ReviewerArticleControllerTests implements MyContainers {
 
-  @Autowired private TestRestTemplate testRestTemplate;
+  @Autowired private RestTestClient restTestClient;
 
   @Autowired private ReviewerRepository reviewerRepository;
 
@@ -57,31 +55,43 @@ class ReviewerArticleControllerTest implements MyContainers {
     Reviewer reviewer = reviewerRepository.save(getDefaultReviewer());
 
     String url = String.format(API_REVIEWERS_REVIEWER_ID_URL, reviewer.getId());
-    ResponseEntity<ReviewerResponse> responseEntity =
-        testRestTemplate.getForEntity(url, ReviewerResponse.class);
+    ReviewerResponse reviewerResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(ReviewerResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(reviewer.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(reviewer.getName());
-    assertThat(responseEntity.getBody().comments().size()).isEqualTo(0);
+    assertThat(reviewerResponse).isNotNull();
+    assertThat(reviewerResponse.id()).isEqualTo(reviewer.getId());
+    assertThat(reviewerResponse.name()).isEqualTo(reviewer.getName());
+    assertThat(reviewerResponse.comments().size()).isEqualTo(0);
   }
 
   @Test
   void testCreateReviewer() {
     CreateReviewerRequest createReviewerRequest = new CreateReviewerRequest("Ivan Franchin");
-    ResponseEntity<ReviewerResponse> responseEntity =
-        testRestTemplate.postForEntity(
-            API_REVIEWERS_URL, createReviewerRequest, ReviewerResponse.class);
+    ReviewerResponse reviewerResponse =
+        restTestClient
+            .post()
+            .uri(API_REVIEWERS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createReviewerRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(ReviewerResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createReviewerRequest.name());
-    assertThat(responseEntity.getBody().comments().size()).isEqualTo(0);
+    assertThat(reviewerResponse).isNotNull();
+    assertThat(reviewerResponse.id()).isNotNull();
+    assertThat(reviewerResponse.name()).isEqualTo(createReviewerRequest.name());
+    assertThat(reviewerResponse.comments().size()).isEqualTo(0);
 
-    Optional<Reviewer> reviewerOptional =
-        reviewerRepository.findById(responseEntity.getBody().id());
+    Optional<Reviewer> reviewerOptional = reviewerRepository.findById(reviewerResponse.id());
     assertThat(reviewerOptional.isPresent()).isTrue();
     reviewerOptional.ifPresent(
         r -> assertThat(r.getName()).isEqualTo(createReviewerRequest.name()));
@@ -92,10 +102,7 @@ class ReviewerArticleControllerTest implements MyContainers {
     Reviewer reviewer = reviewerRepository.save(getDefaultReviewer());
 
     String url = String.format(API_REVIEWERS_REVIEWER_ID_URL, reviewer.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Reviewer> reviewerOptional = reviewerRepository.findById(reviewer.getId());
     assertThat(reviewerOptional.isPresent()).isFalse();
@@ -106,30 +113,43 @@ class ReviewerArticleControllerTest implements MyContainers {
     Article article = articleRepository.save(getDefaultArticle());
 
     String url = String.format(API_ARTICLES_ARTICLE_ID_URL, article.getId());
-    ResponseEntity<ArticleResponse> responseEntity =
-        testRestTemplate.getForEntity(url, ArticleResponse.class);
+    ArticleResponse articleResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(ArticleResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(article.getId());
-    assertThat(responseEntity.getBody().title()).isEqualTo(article.getTitle());
-    assertThat(responseEntity.getBody().comments().size()).isEqualTo(0);
+    assertThat(articleResponse).isNotNull();
+    assertThat(articleResponse.id()).isEqualTo(article.getId());
+    assertThat(articleResponse.title()).isEqualTo(article.getTitle());
+    assertThat(articleResponse.comments().size()).isEqualTo(0);
   }
 
   @Test
   void testCreateArticle() {
     CreateArticleRequest createArticleRequest = new CreateArticleRequest("MySQL, new features");
-    ResponseEntity<ArticleResponse> responseEntity =
-        testRestTemplate.postForEntity(
-            API_ARTICLES_URL, createArticleRequest, ArticleResponse.class);
+    ArticleResponse articleResponse =
+        restTestClient
+            .post()
+            .uri(API_ARTICLES_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createArticleRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(ArticleResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().title()).isEqualTo(createArticleRequest.title());
-    assertThat(responseEntity.getBody().comments().size()).isEqualTo(0);
+    assertThat(articleResponse).isNotNull();
+    assertThat(articleResponse.id()).isNotNull();
+    assertThat(articleResponse.title()).isEqualTo(createArticleRequest.title());
+    assertThat(articleResponse.comments().size()).isEqualTo(0);
 
-    Optional<Article> articleOptional = articleRepository.findById(responseEntity.getBody().id());
+    Optional<Article> articleOptional = articleRepository.findById(articleResponse.id());
     assertThat(articleOptional.isPresent()).isTrue();
     articleOptional.ifPresent(
         a -> assertThat(a.getTitle()).isEqualTo(createArticleRequest.title()));
@@ -140,10 +160,7 @@ class ReviewerArticleControllerTest implements MyContainers {
     Article article = articleRepository.save(getDefaultArticle());
 
     String url = String.format(API_ARTICLES_ARTICLE_ID_URL, article.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Article> articleOptional = articleRepository.findById(article.getId());
     assertThat(articleOptional.isPresent()).isFalse();
@@ -160,17 +177,23 @@ class ReviewerArticleControllerTest implements MyContainers {
     comment = commentRepository.save(comment);
 
     String url = String.format(API_COMMENTS_COMMENT_ID_URL, comment.getId());
-    ResponseEntity<CommentResponse> responseEntity =
-        testRestTemplate.getForEntity(url, CommentResponse.class);
+    CommentResponse commentResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(CommentResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(comment.getId());
-    assertThat(responseEntity.getBody().text()).isEqualTo(comment.getText());
-    assertThat(responseEntity.getBody().reviewer().id()).isEqualTo(reviewer.getId());
-    assertThat(responseEntity.getBody().reviewer().name()).isEqualTo(reviewer.getName());
-    assertThat(responseEntity.getBody().article().id()).isEqualTo(article.getId());
-    assertThat(responseEntity.getBody().article().title()).isEqualTo(article.getTitle());
+    assertThat(commentResponse).isNotNull();
+    assertThat(commentResponse.id()).isEqualTo(comment.getId());
+    assertThat(commentResponse.text()).isEqualTo(comment.getText());
+    assertThat(commentResponse.reviewer().id()).isEqualTo(reviewer.getId());
+    assertThat(commentResponse.reviewer().name()).isEqualTo(reviewer.getName());
+    assertThat(commentResponse.article().id()).isEqualTo(article.getId());
+    assertThat(commentResponse.article().title()).isEqualTo(article.getTitle());
   }
 
   @Test
@@ -180,41 +203,45 @@ class ReviewerArticleControllerTest implements MyContainers {
 
     CreateCommentRequest createCommentRequest =
         new CreateCommentRequest(reviewer.getId(), article.getId(), "This is a very good article");
-    ResponseEntity<CommentResponse> responseEntity =
-        testRestTemplate.postForEntity(
-            API_COMMENTS_URL, createCommentRequest, CommentResponse.class);
+    CommentResponse commentResponse =
+        restTestClient
+            .post()
+            .uri(API_COMMENTS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createCommentRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(CommentResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().text()).isEqualTo(createCommentRequest.text());
-    assertThat(responseEntity.getBody().reviewer().id()).isEqualTo(reviewer.getId());
-    assertThat(responseEntity.getBody().article().id()).isEqualTo(article.getId());
+    assertThat(commentResponse).isNotNull();
+    assertThat(commentResponse.id()).isNotNull();
+    assertThat(commentResponse.text()).isEqualTo(createCommentRequest.text());
+    assertThat(commentResponse.reviewer().id()).isEqualTo(reviewer.getId());
+    assertThat(commentResponse.article().id()).isEqualTo(article.getId());
 
-    Optional<Comment> commentOptional = commentRepository.findById(responseEntity.getBody().id());
+    Optional<Comment> commentOptional = commentRepository.findById(commentResponse.id());
     assertThat(commentOptional.isPresent()).isTrue();
-    commentOptional.ifPresent(
-        c -> {
-          assertThat(c.getText()).isEqualTo(createCommentRequest.text());
-          assertThat(c.getReviewer().getId()).isEqualTo(reviewer.getId());
-          assertThat(c.getArticle().getId()).isEqualTo(article.getId());
-        });
+    commentOptional.ifPresent(c -> {
+      assertThat(c.getText()).isEqualTo(createCommentRequest.text());
+      assertThat(c.getReviewer().getId()).isEqualTo(reviewer.getId());
+      assertThat(c.getArticle().getId()).isEqualTo(article.getId());
+    });
 
     Optional<Reviewer> reviewerOptional = reviewerRepository.findById(reviewer.getId());
     assertThat(reviewerOptional.isPresent()).isTrue();
-    reviewerOptional.ifPresent(
-        r -> {
-          assertThat(r.getComments().size()).isEqualTo(1);
-          commentOptional.ifPresent(c -> assertThat(r.getComments().contains(c)).isTrue());
-        });
+    reviewerOptional.ifPresent(r -> {
+      assertThat(r.getComments().size()).isEqualTo(1);
+      commentOptional.ifPresent(c -> assertThat(r.getComments().contains(c)).isTrue());
+    });
 
     Optional<Article> articleOptional = articleRepository.findById(article.getId());
     assertThat(articleOptional.isPresent()).isTrue();
-    articleOptional.ifPresent(
-        a -> {
-          assertThat(a.getComments().size()).isEqualTo(1);
-          commentOptional.ifPresent(c -> assertThat(a.getComments().contains(c)).isTrue());
-        });
+    articleOptional.ifPresent(a -> {
+      assertThat(a.getComments().size()).isEqualTo(1);
+      commentOptional.ifPresent(c -> assertThat(a.getComments().contains(c)).isTrue());
+    });
   }
 
   @Test
@@ -228,10 +255,7 @@ class ReviewerArticleControllerTest implements MyContainers {
     comment = commentRepository.save(comment);
 
     String url = String.format(API_COMMENTS_COMMENT_ID_URL, comment.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Comment> commentOptional = commentRepository.findById(comment.getId());
     assertThat(commentOptional.isPresent()).isFalse();

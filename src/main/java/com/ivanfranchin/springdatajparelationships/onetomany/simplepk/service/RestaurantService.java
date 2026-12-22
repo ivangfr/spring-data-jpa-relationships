@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.onetomany.simplepk.service;
 
+import com.ivanfranchin.springdatajparelationships.onetomany.simplepk.exception.RestaurantNotFoundException;
 import com.ivanfranchin.springdatajparelationships.onetomany.simplepk.model.Restaurant;
+import com.ivanfranchin.springdatajparelationships.onetomany.simplepk.repository.RestaurantRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface RestaurantService {
+@RequiredArgsConstructor
+@Service
+public class RestaurantService {
 
-  Restaurant validateAndGetRestaurant(Long id);
+  private final RestaurantRepository restaurantRepository;
 
-  Restaurant saveRestaurant(Restaurant restaurant);
+  public Restaurant validateAndGetRestaurant(Long id) {
+    return restaurantRepository.findById(id).orElseThrow(() -> new RestaurantNotFoundException(id));
+  }
 
-  void deleteRestaurant(Restaurant restaurant);
+  public Restaurant saveRestaurant(Restaurant restaurant) {
+    return restaurantRepository.save(restaurant);
+  }
+
+  public void deleteRestaurant(Restaurant restaurant) {
+    restaurantRepository.delete(restaurant);
+  }
 }

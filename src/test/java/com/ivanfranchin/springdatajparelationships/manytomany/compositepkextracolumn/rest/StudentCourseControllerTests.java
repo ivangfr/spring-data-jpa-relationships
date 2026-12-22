@@ -22,16 +22,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties =
@@ -39,9 +36,9 @@ import org.springframework.http.ResponseEntity;
 // workaround for tests;
 // not for production
 @ImportTestcontainers(MyContainers.class)
-class StudentCourseControllerTest implements MyContainers {
+class StudentCourseControllerTests implements MyContainers {
 
-  @Autowired private TestRestTemplate testRestTemplate;
+  @Autowired private RestTestClient restTestClient;
 
   @Autowired private StudentRepository studentRepository;
 
@@ -61,30 +58,43 @@ class StudentCourseControllerTest implements MyContainers {
     Student student = studentRepository.save(getDefaultStudent());
 
     String url = String.format(API_STUDENTS_STUDENT_ID_URL, student.getId());
-    ResponseEntity<StudentResponse> responseEntity =
-        testRestTemplate.getForEntity(url, StudentResponse.class);
+    StudentResponse studentResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(StudentResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(student.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(student.getName());
-    assertThat(responseEntity.getBody().courses().size()).isEqualTo(0);
+    assertThat(studentResponse).isNotNull();
+    assertThat(studentResponse.id()).isEqualTo(student.getId());
+    assertThat(studentResponse.name()).isEqualTo(student.getName());
+    assertThat(studentResponse.courses().size()).isEqualTo(0);
   }
 
   @Test
   void testCreateStudent() {
     CreateStudentRequest createStudentRequest = new CreateStudentRequest("Ivan Franchin");
-    ResponseEntity<StudentResponse> responseEntity =
-        testRestTemplate.postForEntity(
-            API_STUDENTS_URL, createStudentRequest, StudentResponse.class);
+    StudentResponse studentResponse =
+        restTestClient
+            .post()
+            .uri(API_STUDENTS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createStudentRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(StudentResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createStudentRequest.name());
-    assertThat(responseEntity.getBody().courses().size()).isEqualTo(0);
+    assertThat(studentResponse).isNotNull();
+    assertThat(studentResponse.id()).isNotNull();
+    assertThat(studentResponse.name()).isEqualTo(createStudentRequest.name());
+    assertThat(studentResponse.courses().size()).isEqualTo(0);
 
-    Optional<Student> studentOptional = studentRepository.findById(responseEntity.getBody().id());
+    Optional<Student> studentOptional = studentRepository.findById(studentResponse.id());
     assertThat(studentOptional.isPresent()).isTrue();
     studentOptional.ifPresent(s -> assertThat(s.getName()).isEqualTo(createStudentRequest.name()));
   }
@@ -94,14 +104,21 @@ class StudentCourseControllerTest implements MyContainers {
     Student student = studentRepository.save(getDefaultStudent());
     UpdateStudentRequest updateStudentRequest = new UpdateStudentRequest("Steve Jobs");
 
-    HttpEntity<UpdateStudentRequest> requestUpdate = new HttpEntity<>(updateStudentRequest);
     String url = String.format(API_STUDENTS_STUDENT_ID_URL, student.getId());
-    ResponseEntity<StudentResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, StudentResponse.class);
+    StudentResponse studentResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateStudentRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(StudentResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(updateStudentRequest.name());
+    assertThat(studentResponse).isNotNull();
+    assertThat(studentResponse.name()).isEqualTo(updateStudentRequest.name());
 
     Optional<Student> studentOptional = studentRepository.findById(student.getId());
     assertThat(studentOptional.isPresent()).isTrue();
@@ -113,10 +130,7 @@ class StudentCourseControllerTest implements MyContainers {
     Student student = studentRepository.save(getDefaultStudent());
 
     String url = String.format(API_STUDENTS_STUDENT_ID_URL, student.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Student> studentOptional = studentRepository.findById(student.getId());
     assertThat(studentOptional.isPresent()).isFalse();
@@ -127,29 +141,43 @@ class StudentCourseControllerTest implements MyContainers {
     Course course = courseRepository.save(getDefaultCourse());
 
     String url = String.format(API_COURSES_COURSE_ID_URL, course.getId());
-    ResponseEntity<CourseResponse> responseEntity =
-        testRestTemplate.getForEntity(url, CourseResponse.class);
+    CourseResponse courseResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(CourseResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(course.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(course.getName());
-    assertThat(responseEntity.getBody().students().size()).isEqualTo(0);
+    assertThat(courseResponse).isNotNull();
+    assertThat(courseResponse.id()).isEqualTo(course.getId());
+    assertThat(courseResponse.name()).isEqualTo(course.getName());
+    assertThat(courseResponse.students().size()).isEqualTo(0);
   }
 
   @Test
   void testCreateCourse() {
     CreateCourseRequest createCourseRequest = new CreateCourseRequest("Java 8");
-    ResponseEntity<CourseResponse> responseEntity =
-        testRestTemplate.postForEntity(API_COURSES_URL, createCourseRequest, CourseResponse.class);
+    CourseResponse courseResponse =
+        restTestClient
+            .post()
+            .uri(API_COURSES_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createCourseRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(CourseResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createCourseRequest.name());
-    assertThat(responseEntity.getBody().students().size()).isEqualTo(0);
+    assertThat(courseResponse).isNotNull();
+    assertThat(courseResponse.id()).isNotNull();
+    assertThat(courseResponse.name()).isEqualTo(createCourseRequest.name());
+    assertThat(courseResponse.students().size()).isEqualTo(0);
 
-    Optional<Course> courseOptional = courseRepository.findById(responseEntity.getBody().id());
+    Optional<Course> courseOptional = courseRepository.findById(courseResponse.id());
     assertThat(courseOptional.isPresent()).isTrue();
     courseOptional.ifPresent(c -> assertThat(c.getName()).isEqualTo(createCourseRequest.name()));
   }
@@ -159,14 +187,21 @@ class StudentCourseControllerTest implements MyContainers {
     Course course = courseRepository.save(getDefaultCourse());
     UpdateCourseRequest updateCourseRequest = new UpdateCourseRequest("Springboot");
 
-    HttpEntity<UpdateCourseRequest> requestUpdate = new HttpEntity<>(updateCourseRequest);
     String url = String.format(API_COURSES_COURSE_ID_URL, course.getId());
-    ResponseEntity<CourseResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, CourseResponse.class);
+    CourseResponse courseResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateCourseRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(CourseResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(updateCourseRequest.name());
+    assertThat(courseResponse).isNotNull();
+    assertThat(courseResponse.name()).isEqualTo(updateCourseRequest.name());
 
     Optional<Course> courseOptional = courseRepository.findById(course.getId());
     assertThat(courseOptional.isPresent()).isTrue();
@@ -178,10 +213,7 @@ class StudentCourseControllerTest implements MyContainers {
     Course course = courseRepository.save(getDefaultCourse());
 
     String url = String.format(API_COURSES_COURSE_ID_URL, course.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Course> courseOptional = courseRepository.findById(course.getId());
     assertThat(courseOptional.isPresent()).isFalse();
@@ -195,17 +227,23 @@ class StudentCourseControllerTest implements MyContainers {
     String url =
         String.format(
             API_COURSES_COURSE_ID_STUDENTS_STUDENT_ID_URL, course.getId(), student.getId());
-    ResponseEntity<CourseStudentResponse> responseEntity =
-        testRestTemplate.postForEntity(url, null, CourseStudentResponse.class);
+    CourseStudentResponse courseStudentResponse =
+        restTestClient
+            .post()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(CourseStudentResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().course().id()).isEqualTo(course.getId());
-    assertThat(responseEntity.getBody().course().name()).isEqualTo(course.getName());
-    assertThat(responseEntity.getBody().student().id()).isEqualTo(student.getId());
-    assertThat(responseEntity.getBody().student().name()).isEqualTo(student.getName());
-    assertThat(responseEntity.getBody().registrationDate()).isNotNull();
-    assertThat(responseEntity.getBody().grade()).isNull();
+    assertThat(courseStudentResponse).isNotNull();
+    assertThat(courseStudentResponse.course().id()).isEqualTo(course.getId());
+    assertThat(courseStudentResponse.course().name()).isEqualTo(course.getName());
+    assertThat(courseStudentResponse.student().id()).isEqualTo(student.getId());
+    assertThat(courseStudentResponse.student().name()).isEqualTo(student.getName());
+    assertThat(courseStudentResponse.registrationDate()).isNotNull();
+    assertThat(courseStudentResponse.grade()).isNull();
 
     Optional<Course> courseOptional = courseRepository.findById(course.getId());
     assertThat(courseOptional.isPresent()).isTrue();
@@ -219,12 +257,11 @@ class StudentCourseControllerTest implements MyContainers {
     Optional<CourseStudent> courseStudentOptional =
         courseStudentRepository.findById(courseStudentPk);
     assertThat(courseStudentOptional.isPresent()).isTrue();
-    courseStudentOptional.ifPresent(
-        cs -> {
-          assertThat(cs.getStudent()).isEqualTo(student);
-          assertThat(cs.getCourse()).isEqualTo(course);
-          assertThat(cs.getRegistrationDate()).isNotNull();
-        });
+    courseStudentOptional.ifPresent(cs -> {
+      assertThat(cs.getStudent()).isEqualTo(student);
+      assertThat(cs.getCourse()).isEqualTo(course);
+      assertThat(cs.getRegistrationDate()).isNotNull();
+    });
   }
 
   @Test
@@ -240,10 +277,7 @@ class StudentCourseControllerTest implements MyContainers {
     String url =
         String.format(
             API_COURSES_COURSE_ID_STUDENTS_STUDENT_ID_URL, course.getId(), student.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Course> courseOptional = courseRepository.findById(course.getId());
     assertThat(courseOptional.isPresent()).isTrue();
@@ -272,34 +306,39 @@ class StudentCourseControllerTest implements MyContainers {
     UpdateCourseStudentRequest updateCourseStudentRequest =
         new UpdateCourseStudentRequest((short) 8);
 
-    HttpEntity<UpdateCourseStudentRequest> requestUpdate =
-        new HttpEntity<>(updateCourseStudentRequest);
     String url =
         String.format(
             API_COURSES_COURSE_ID_STUDENTS_STUDENT_ID_URL, course.getId(), student.getId());
-    ResponseEntity<CourseStudentResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, CourseStudentResponse.class);
+    CourseStudentResponse courseStudentResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateCourseStudentRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(CourseStudentResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().course().id()).isEqualTo(course.getId());
-    assertThat(responseEntity.getBody().course().name()).isEqualTo(course.getName());
-    assertThat(responseEntity.getBody().student().id()).isEqualTo(student.getId());
-    assertThat(responseEntity.getBody().student().name()).isEqualTo(student.getName());
-    assertThat(responseEntity.getBody().registrationDate()).isNotNull();
-    assertThat(responseEntity.getBody().grade()).isEqualTo(updateCourseStudentRequest.grade());
+    assertThat(courseStudentResponse).isNotNull();
+    assertThat(courseStudentResponse.course().id()).isEqualTo(course.getId());
+    assertThat(courseStudentResponse.course().name()).isEqualTo(course.getName());
+    assertThat(courseStudentResponse.student().id()).isEqualTo(student.getId());
+    assertThat(courseStudentResponse.student().name()).isEqualTo(student.getName());
+    assertThat(courseStudentResponse.registrationDate()).isNotNull();
+    assertThat(courseStudentResponse.grade()).isEqualTo(updateCourseStudentRequest.grade());
 
     CourseStudentPk courseStudentPk = new CourseStudentPk(course.getId(), student.getId());
     Optional<CourseStudent> courseStudentOptional =
         courseStudentRepository.findById(courseStudentPk);
     assertThat(courseStudentOptional.isPresent()).isTrue();
-    courseStudentOptional.ifPresent(
-        cs -> {
-          assertThat(cs.getStudent()).isEqualTo(student);
-          assertThat(cs.getCourse()).isEqualTo(course);
-          assertThat(cs.getRegistrationDate()).isNotNull();
-          assertThat(cs.getGrade()).isEqualTo(updateCourseStudentRequest.grade());
-        });
+    courseStudentOptional.ifPresent(cs -> {
+      assertThat(cs.getStudent()).isEqualTo(student);
+      assertThat(cs.getCourse()).isEqualTo(course);
+      assertThat(cs.getRegistrationDate()).isNotNull();
+      assertThat(cs.getGrade()).isEqualTo(updateCourseStudentRequest.grade());
+    });
   }
 
   private Student getDefaultStudent() {

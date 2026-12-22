@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.onetoone.simplepk.service;
 
+import com.ivanfranchin.springdatajparelationships.onetoone.simplepk.exception.TeamNotFoundException;
 import com.ivanfranchin.springdatajparelationships.onetoone.simplepk.model.Team;
+import com.ivanfranchin.springdatajparelationships.onetoone.simplepk.repository.TeamRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface TeamService {
+@RequiredArgsConstructor
+@Service
+public class TeamService {
 
-  Team validateAndGetTeam(Long id);
+  private final TeamRepository teamRepository;
 
-  Team saveTeam(Team team);
+  public Team validateAndGetTeam(Long id) {
+    return teamRepository.findById(id).orElseThrow(() -> new TeamNotFoundException(id));
+  }
 
-  void deleteTeam(Team team);
+  public Team saveTeam(Team team) {
+    return teamRepository.save(team);
+  }
+
+  public void deleteTeam(Team team) {
+    teamRepository.delete(team);
+  }
 }

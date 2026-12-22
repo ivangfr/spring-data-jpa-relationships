@@ -43,6 +43,12 @@ In a terminal and inside the `spring-data-jpa-relationships` root folder, run th
 
 Once the application is running, you can access its Swagger website at http://localhost:8080/swagger-ui.html.
 
+## Application URLs
+
+| Application                  | URL                                    |
+|------------------------------|----------------------------------------|
+| spring-data-jpa-relationships | http://localhost:8080/swagger-ui.html |
+
 ## Useful Commands
 
 - **Postgres**

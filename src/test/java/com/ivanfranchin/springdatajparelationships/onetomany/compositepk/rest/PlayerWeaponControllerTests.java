@@ -16,15 +16,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties =
@@ -32,9 +30,9 @@ import org.springframework.http.ResponseEntity;
 // workaround for tests;
 // not for production
 @ImportTestcontainers(MyContainers.class)
-class PlayerWeaponControllerTest implements MyContainers {
+class PlayerWeaponControllerTests implements MyContainers {
 
-  @Autowired private TestRestTemplate testRestTemplate;
+  @Autowired private RestTestClient restTestClient;
 
   @Autowired private PlayerRepository playerRepository;
 
@@ -51,29 +49,41 @@ class PlayerWeaponControllerTest implements MyContainers {
     Player player = playerRepository.save(getDefaultPlayer());
 
     String url = String.format(API_PLAYERS_PLAYER_ID_URL, player.getId());
-    ResponseEntity<PlayerResponse> responseEntity =
-        testRestTemplate.getForEntity(url, PlayerResponse.class);
+    PlayerResponse playerResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(PlayerResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(player.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(player.getName());
-    assertThat(responseEntity.getBody().weapons().size()).isEqualTo(0);
+    assertThat(playerResponse.id()).isEqualTo(player.getId());
+    assertThat(playerResponse.name()).isEqualTo(player.getName());
+    assertThat(playerResponse.weapons().size()).isEqualTo(0);
   }
 
   @Test
   void testCreatePlayer() {
     CreatePlayerRequest createPlayerRequest = new CreatePlayerRequest("Ivan Franchin");
-    ResponseEntity<PlayerResponse> responseEntity =
-        testRestTemplate.postForEntity(API_PLAYERS_URL, createPlayerRequest, PlayerResponse.class);
+    PlayerResponse playerResponse =
+        restTestClient
+            .post()
+            .uri(API_PLAYERS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createPlayerRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(PlayerResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createPlayerRequest.name());
-    assertThat(responseEntity.getBody().weapons().size()).isEqualTo(0);
+    assertThat(playerResponse.id()).isNotNull();
+    assertThat(playerResponse.name()).isEqualTo(createPlayerRequest.name());
+    assertThat(playerResponse.weapons().size()).isEqualTo(0);
 
-    Optional<Player> playerOptional = playerRepository.findById(responseEntity.getBody().id());
+    Optional<Player> playerOptional = playerRepository.findById(playerResponse.id());
     assertThat(playerOptional.isPresent()).isTrue();
     playerOptional.ifPresent(p -> assertThat(p.getName()).isEqualTo(createPlayerRequest.name()));
   }
@@ -83,10 +93,7 @@ class PlayerWeaponControllerTest implements MyContainers {
     Player player = playerRepository.save(getDefaultPlayer());
 
     String url = String.format("/api/players/%s", player.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Player> playerOptional = playerRepository.findById(player.getId());
     assertThat(playerOptional.isPresent()).isFalse();
@@ -102,13 +109,18 @@ class PlayerWeaponControllerTest implements MyContainers {
 
     String url =
         String.format(API_PLAYERS_PLAYER_ID_WEAPONS_WEAPON_ID_URL, player.getId(), weapon.getId());
-    ResponseEntity<WeaponResponse> responseEntity =
-        testRestTemplate.getForEntity(url, WeaponResponse.class);
+    WeaponResponse weaponResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(WeaponResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(weapon.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(weapon.getName());
+    assertThat(weaponResponse.id()).isEqualTo(weapon.getId());
+    assertThat(weaponResponse.name()).isEqualTo(weapon.getName());
   }
 
   @Test
@@ -117,26 +129,32 @@ class PlayerWeaponControllerTest implements MyContainers {
     CreateWeaponRequest createWeaponRequest = new CreateWeaponRequest("Machine Gun");
 
     String url = String.format(API_PLAYERS_PLAYER_ID_WEAPONS_URL, player.getId());
-    ResponseEntity<WeaponResponse> responseEntity =
-        testRestTemplate.postForEntity(url, createWeaponRequest, WeaponResponse.class);
+    WeaponResponse weaponResponse =
+        restTestClient
+            .post()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createWeaponRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(WeaponResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createWeaponRequest.name());
+    assertThat(weaponResponse.id()).isNotNull();
+    assertThat(weaponResponse.name()).isEqualTo(createWeaponRequest.name());
 
     Optional<Weapon> weaponOptional =
-        weaponRepository.findById(new WeaponPk(responseEntity.getBody().id(), player.getId()));
+        weaponRepository.findById(new WeaponPk(weaponResponse.id(), player.getId()));
     assertThat(weaponOptional.isPresent()).isTrue();
     weaponOptional.ifPresent(w -> assertThat(w.getPlayer().getId()).isEqualTo(player.getId()));
 
     Optional<Player> playerOptional = playerRepository.findById(player.getId());
     assertThat(playerOptional.isPresent()).isTrue();
-    playerOptional.ifPresent(
-        p -> {
-          assertThat(p.getWeapons().size()).isEqualTo(1);
-          weaponOptional.ifPresent(w -> assertThat(p.getWeapons().contains(w)).isTrue());
-        });
+    playerOptional.ifPresent(p -> {
+      assertThat(p.getWeapons().size()).isEqualTo(1);
+      weaponOptional.ifPresent(w -> assertThat(p.getWeapons().contains(w)).isTrue());
+    });
   }
 
   @Test
@@ -149,10 +167,7 @@ class PlayerWeaponControllerTest implements MyContainers {
 
     String url =
         String.format(API_PLAYERS_PLAYER_ID_WEAPONS_WEAPON_ID_URL, player.getId(), weapon.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Weapon> weaponOptional =
         weaponRepository.findById(new WeaponPk(weapon.getId(), player.getId()));
@@ -160,11 +175,10 @@ class PlayerWeaponControllerTest implements MyContainers {
 
     Optional<Player> playerOptional = playerRepository.findById(player.getId());
     assertThat(playerOptional.isPresent()).isTrue();
-    playerOptional.ifPresent(
-        p -> {
-          assertThat(p.getWeapons().size()).isEqualTo(0);
-          assertThat(p.getWeapons().contains(weapon)).isFalse();
-        });
+    playerOptional.ifPresent(p -> {
+      assertThat(p.getWeapons().size()).isEqualTo(0);
+      assertThat(p.getWeapons().contains(weapon)).isFalse();
+    });
   }
 
   private Player getDefaultPlayer() {

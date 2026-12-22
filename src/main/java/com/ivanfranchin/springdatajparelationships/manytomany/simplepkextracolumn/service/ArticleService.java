@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.service;
 
+import com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.exception.ArticleNotFoundException;
 import com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.model.Article;
+import com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.repository.ArticleRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface ArticleService {
+@RequiredArgsConstructor
+@Service
+public class ArticleService {
 
-  Article validateAndGetArticle(Long id);
+  private final ArticleRepository articleRepository;
 
-  Article createArticle(Article article);
+  public Article validateAndGetArticle(Long id) {
+    return articleRepository.findById(id).orElseThrow(() -> new ArticleNotFoundException(id));
+  }
 
-  void deleteArticle(Article article);
+  public Article createArticle(Article article) {
+    return articleRepository.save(article);
+  }
+
+  public void deleteArticle(Article article) {
+    articleRepository.delete(article);
+  }
 }

@@ -16,21 +16,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ImportTestcontainers(MyContainers.class)
-class PersonDetailControllerTest implements MyContainers {
+class PersonDetailControllerTests implements MyContainers {
 
-  @Autowired private TestRestTemplate testRestTemplate;
+  @Autowired private RestTestClient restTestClient;
 
   @Autowired private PersonRepository personRepository;
 
@@ -44,29 +41,41 @@ class PersonDetailControllerTest implements MyContainers {
     Person person = personRepository.save(getDefaultPerson());
 
     String url = String.format(API_PERSONS_PERSON_ID_URL, person.getId());
-    ResponseEntity<PersonResponse> responseEntity =
-        testRestTemplate.getForEntity(url, PersonResponse.class);
+    PersonResponse personResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(PersonResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(person.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(person.getName());
-    assertThat(responseEntity.getBody().personDetail()).isNull();
+    assertThat(personResponse.id()).isEqualTo(person.getId());
+    assertThat(personResponse.name()).isEqualTo(person.getName());
+    assertThat(personResponse.personDetail()).isNull();
   }
 
   @Test
   void testCreatePerson() {
     CreatePersonRequest createPersonRequest = new CreatePersonRequest("Ivan Franchin");
-    ResponseEntity<PersonResponse> responseEntity =
-        testRestTemplate.postForEntity(API_PERSONS_URL, createPersonRequest, PersonResponse.class);
+    PersonResponse personResponse =
+        restTestClient
+            .post()
+            .uri(API_PERSONS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createPersonRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(PersonResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createPersonRequest.name());
-    assertThat(responseEntity.getBody().personDetail()).isNull();
+    assertThat(personResponse.id()).isNotNull();
+    assertThat(personResponse.name()).isEqualTo(createPersonRequest.name());
+    assertThat(personResponse.personDetail()).isNull();
 
-    Optional<Person> personOptional = personRepository.findById(responseEntity.getBody().id());
+    Optional<Person> personOptional = personRepository.findById(personResponse.id());
     assertThat(personOptional.isPresent()).isTrue();
     personOptional.ifPresent(p -> assertThat(p.getName()).isEqualTo(createPersonRequest.name()));
   }
@@ -76,14 +85,20 @@ class PersonDetailControllerTest implements MyContainers {
     Person person = personRepository.save(getDefaultPerson());
     UpdatePersonRequest updatePersonRequest = new UpdatePersonRequest("Ivan Franchin 2");
 
-    HttpEntity<UpdatePersonRequest> requestUpdate = new HttpEntity<>(updatePersonRequest);
     String url = String.format(API_PERSONS_PERSON_ID_URL, person.getId());
-    ResponseEntity<PersonResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, PersonResponse.class);
+    PersonResponse personResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updatePersonRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(PersonResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(updatePersonRequest.name());
+    assertThat(personResponse.name()).isEqualTo(updatePersonRequest.name());
 
     Optional<Person> personOptional = personRepository.findById(person.getId());
     assertThat(personOptional.isPresent()).isTrue();
@@ -95,10 +110,7 @@ class PersonDetailControllerTest implements MyContainers {
     Person person = personRepository.save(getDefaultPerson());
 
     String url = String.format(API_PERSONS_PERSON_ID_URL, person.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Person> personOptional = personRepository.findById(person.getId());
     assertThat(personOptional.isPresent()).isFalse();
@@ -111,24 +123,30 @@ class PersonDetailControllerTest implements MyContainers {
         new CreatePersonDetailRequest("More information about the person");
 
     String url = String.format(API_PERSONS_PERSON_ID_PERSON_DETAILS_URL, person.getId());
-    ResponseEntity<PersonResponse> responseEntity =
-        testRestTemplate.postForEntity(url, createPersonDetailRequest, PersonResponse.class);
+    PersonResponse personResponse =
+        restTestClient
+            .post()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createPersonDetailRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(PersonResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().personDetail()).isNotNull();
-    assertThat(responseEntity.getBody().personDetail().id()).isEqualTo(person.getId());
-    assertThat(responseEntity.getBody().personDetail().description())
+    assertThat(personResponse.personDetail()).isNotNull();
+    assertThat(personResponse.personDetail().id()).isEqualTo(person.getId());
+    assertThat(personResponse.personDetail().description())
         .isEqualTo(createPersonDetailRequest.description());
 
-    Optional<Person> personOptional = personRepository.findById(responseEntity.getBody().id());
+    Optional<Person> personOptional = personRepository.findById(personResponse.id());
     assertThat(personOptional.isPresent()).isTrue();
-    personOptional.ifPresent(
-        p -> {
-          assertThat(p.getPersonDetail().getId()).isEqualTo(person.getId());
-          assertThat(p.getPersonDetail().getDescription())
-              .isEqualTo(createPersonDetailRequest.description());
-        });
+    personOptional.ifPresent(p -> {
+      assertThat(p.getPersonDetail().getId()).isEqualTo(person.getId());
+      assertThat(p.getPersonDetail().getDescription())
+          .isEqualTo(createPersonDetailRequest.description());
+    });
   }
 
   @Test
@@ -140,26 +158,30 @@ class PersonDetailControllerTest implements MyContainers {
     UpdatePersonDetailRequest updatePersonDetailRequest =
         new UpdatePersonDetailRequest("New information about the person");
 
-    HttpEntity<UpdatePersonDetailRequest> requestUpdate =
-        new HttpEntity<>(updatePersonDetailRequest);
     String url = String.format(API_PERSONS_PERSON_ID_PERSON_DETAILS_URL, person.getId());
-    ResponseEntity<PersonResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, PersonResponse.class);
+    PersonResponse personResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updatePersonDetailRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(PersonResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().personDetail()).isNotNull();
-    assertThat(responseEntity.getBody().personDetail().description())
+    assertThat(personResponse.personDetail()).isNotNull();
+    assertThat(personResponse.personDetail().description())
         .isEqualTo(updatePersonDetailRequest.description());
 
     Optional<Person> personOptional = personRepository.findById(person.getId());
     assertThat(personOptional.isPresent()).isTrue();
-    personOptional.ifPresent(
-        p -> {
-          assertThat(p.getPersonDetail()).isNotNull();
-          assertThat(p.getPersonDetail().getDescription())
-              .isEqualTo(updatePersonDetailRequest.description());
-        });
+    personOptional.ifPresent(p -> {
+      assertThat(p.getPersonDetail()).isNotNull();
+      assertThat(p.getPersonDetail().getDescription())
+          .isEqualTo(updatePersonDetailRequest.description());
+    });
   }
 
   @Disabled
@@ -172,10 +194,7 @@ class PersonDetailControllerTest implements MyContainers {
     person = personRepository.save(person);
 
     String url = String.format(API_PERSONS_PERSON_ID_PERSON_DETAILS_URL, person.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Person> personOptional = personRepository.findById(person.getId());
     assertThat(personOptional.isPresent()).isTrue();

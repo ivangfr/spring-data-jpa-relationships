@@ -17,16 +17,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties =
@@ -34,9 +31,9 @@ import org.springframework.http.ResponseEntity;
 // workaround for tests;
 // not for production
 @ImportTestcontainers(MyContainers.class)
-class WriterBookControllerTest implements MyContainers {
+class WriterBookControllerTests implements MyContainers {
 
-  @Autowired private TestRestTemplate testRestTemplate;
+  @Autowired private RestTestClient restTestClient;
 
   @Autowired private WriterRepository writerRepository;
 
@@ -53,29 +50,41 @@ class WriterBookControllerTest implements MyContainers {
     Writer writer = writerRepository.save(getDefaultWriter());
 
     String url = String.format(API_WRITERS_WRITER_ID_URL, writer.getId());
-    ResponseEntity<WriterResponse> responseEntity =
-        testRestTemplate.getForEntity(url, WriterResponse.class);
+    WriterResponse writerResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(WriterResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(writer.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(writer.getName());
-    assertThat(responseEntity.getBody().books().size()).isEqualTo(0);
+    assertThat(writerResponse.id()).isEqualTo(writer.getId());
+    assertThat(writerResponse.name()).isEqualTo(writer.getName());
+    assertThat(writerResponse.books().size()).isEqualTo(0);
   }
 
   @Test
   void testCreateWriter() {
     CreateWriterRequest createWriterRequest = new CreateWriterRequest("Ivan Franchin");
-    ResponseEntity<WriterResponse> responseEntity =
-        testRestTemplate.postForEntity(API_WRITERS_URL, createWriterRequest, WriterResponse.class);
+    WriterResponse writerResponse =
+        restTestClient
+            .post()
+            .uri(API_WRITERS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createWriterRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(WriterResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createWriterRequest.name());
-    assertThat(responseEntity.getBody().books().size()).isEqualTo(0);
+    assertThat(writerResponse.id()).isNotNull();
+    assertThat(writerResponse.name()).isEqualTo(createWriterRequest.name());
+    assertThat(writerResponse.books().size()).isEqualTo(0);
 
-    Optional<Writer> writerOptional = writerRepository.findById(responseEntity.getBody().id());
+    Optional<Writer> writerOptional = writerRepository.findById(writerResponse.id());
     assertThat(writerOptional.isPresent()).isTrue();
     writerOptional.ifPresent(w -> assertThat(w.getName()).isEqualTo(createWriterRequest.name()));
   }
@@ -85,14 +94,20 @@ class WriterBookControllerTest implements MyContainers {
     Writer writer = writerRepository.save(getDefaultWriter());
     UpdateWriterRequest updateWriterRequest = new UpdateWriterRequest("Steve Jobs");
 
-    HttpEntity<UpdateWriterRequest> requestUpdate = new HttpEntity<>(updateWriterRequest);
     String url = String.format(API_WRITERS_WRITER_ID_URL, writer.getId());
-    ResponseEntity<WriterResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, WriterResponse.class);
+    WriterResponse writerResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateWriterRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(WriterResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(updateWriterRequest.name());
+    assertThat(writerResponse.name()).isEqualTo(updateWriterRequest.name());
 
     Optional<Writer> writerOptional = writerRepository.findById(writer.getId());
     assertThat(writerOptional.isPresent()).isTrue();
@@ -104,10 +119,7 @@ class WriterBookControllerTest implements MyContainers {
     Writer writer = writerRepository.save(getDefaultWriter());
 
     String url = String.format(API_WRITERS_WRITER_ID_URL, writer.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Writer> writerOptional = writerRepository.findById(writer.getId());
     assertThat(writerOptional.isPresent()).isFalse();
@@ -120,31 +132,34 @@ class WriterBookControllerTest implements MyContainers {
 
     String url =
         String.format(API_WRITERS_WRITER_ID_BOOKS_BOOK_ID_URL, writer.getId(), book.getId());
-    ResponseEntity<WriterResponse> responseEntity =
-        testRestTemplate.postForEntity(url, null, WriterResponse.class);
+    WriterResponse writerResponse =
+        restTestClient
+            .post()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(WriterResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(writer.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(writer.getName());
-    assertThat(responseEntity.getBody().books().size()).isEqualTo(1);
-    assertThat(responseEntity.getBody().books().getFirst().id()).isEqualTo(book.getId());
+    assertThat(writerResponse.id()).isEqualTo(writer.getId());
+    assertThat(writerResponse.name()).isEqualTo(writer.getName());
+    assertThat(writerResponse.books().size()).isEqualTo(1);
+    assertThat(writerResponse.books().getFirst().id()).isEqualTo(book.getId());
 
     Optional<Writer> writerOptional = writerRepository.findById(writer.getId());
     assertThat(writerOptional.isPresent()).isTrue();
-    writerOptional.ifPresent(
-        w -> {
-          assertThat(w.getBooks().size()).isEqualTo(1);
-          assertThat(w.getBooks().contains(book)).isTrue();
-        });
+    writerOptional.ifPresent(w -> {
+      assertThat(w.getBooks().size()).isEqualTo(1);
+      assertThat(w.getBooks().contains(book)).isTrue();
+    });
 
     Optional<Book> bookOptional = bookRepository.findById(book.getId());
     assertThat(bookOptional.isPresent()).isTrue();
-    bookOptional.ifPresent(
-        b -> {
-          assertThat(b.getWriters().size()).isEqualTo(1);
-          assertThat(b.getWriters().contains(writer)).isTrue();
-        });
+    bookOptional.ifPresent(b -> {
+      assertThat(b.getWriters().size()).isEqualTo(1);
+      assertThat(b.getWriters().contains(writer)).isTrue();
+    });
   }
 
   @Test
@@ -157,10 +172,7 @@ class WriterBookControllerTest implements MyContainers {
 
     String url =
         String.format(API_WRITERS_WRITER_ID_BOOKS_BOOK_ID_URL, writer.getId(), book.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Writer> writerOptional = writerRepository.findById(writer.getId());
     assertThat(writerOptional.isPresent()).isTrue();
@@ -176,29 +188,41 @@ class WriterBookControllerTest implements MyContainers {
     Book book = bookRepository.save(getDefaultBook());
 
     String url = String.format(API_BOOKS_BOOK_ID_URL, book.getId());
-    ResponseEntity<BookResponse> responseEntity =
-        testRestTemplate.getForEntity(url, BookResponse.class);
+    BookResponse bookResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(BookResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(book.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(book.getName());
-    assertThat(responseEntity.getBody().writers().size()).isEqualTo(0);
+    assertThat(bookResponse.id()).isEqualTo(book.getId());
+    assertThat(bookResponse.name()).isEqualTo(book.getName());
+    assertThat(bookResponse.writers().size()).isEqualTo(0);
   }
 
   @Test
   void testCreateBook() {
     CreateBookRequest createBookRequest = new CreateBookRequest("Introduction to Java 8");
-    ResponseEntity<BookResponse> responseEntity =
-        testRestTemplate.postForEntity(API_BOOKS_URL, createBookRequest, BookResponse.class);
+    BookResponse bookResponse =
+        restTestClient
+            .post()
+            .uri(API_BOOKS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createBookRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(BookResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createBookRequest.name());
-    assertThat(responseEntity.getBody().writers().size()).isEqualTo(0);
+    assertThat(bookResponse.id()).isNotNull();
+    assertThat(bookResponse.name()).isEqualTo(createBookRequest.name());
+    assertThat(bookResponse.writers().size()).isEqualTo(0);
 
-    Optional<Book> bookOptional = bookRepository.findById(responseEntity.getBody().id());
+    Optional<Book> bookOptional = bookRepository.findById(bookResponse.id());
     assertThat(bookOptional.isPresent()).isTrue();
     bookOptional.ifPresent(b -> assertThat(b.getName()).isEqualTo(createBookRequest.name()));
   }
@@ -208,14 +232,20 @@ class WriterBookControllerTest implements MyContainers {
     Book book = bookRepository.save(getDefaultBook());
     UpdateBookRequest updateBookRequest = new UpdateBookRequest("Introduction to Java 11");
 
-    HttpEntity<UpdateBookRequest> requestUpdate = new HttpEntity<>(updateBookRequest);
     String url = String.format(API_BOOKS_BOOK_ID_URL, book.getId());
-    ResponseEntity<BookResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, BookResponse.class);
+    BookResponse bookResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateBookRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(BookResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(updateBookRequest.name());
+    assertThat(bookResponse.name()).isEqualTo(updateBookRequest.name());
 
     Optional<Book> bookOptional = bookRepository.findById(book.getId());
     assertThat(bookOptional.isPresent()).isTrue();
@@ -227,10 +257,7 @@ class WriterBookControllerTest implements MyContainers {
     Book book = bookRepository.save(getDefaultBook());
 
     String url = String.format(API_BOOKS_BOOK_ID_URL, book.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Book> bookOptional = bookRepository.findById(book.getId());
     assertThat(bookOptional.isPresent()).isFalse();
@@ -243,31 +270,34 @@ class WriterBookControllerTest implements MyContainers {
 
     String url =
         String.format(API_BOOKS_BOOK_ID_WRITERS_WRITER_ID_URL, book.getId(), writer.getId());
-    ResponseEntity<BookResponse> responseEntity =
-        testRestTemplate.postForEntity(url, null, BookResponse.class);
+    BookResponse bookResponse =
+        restTestClient
+            .post()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(BookResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(book.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(book.getName());
-    assertThat(responseEntity.getBody().writers().size()).isEqualTo(1);
-    assertThat(responseEntity.getBody().writers().getFirst().id()).isEqualTo(writer.getId());
+    assertThat(bookResponse.id()).isEqualTo(book.getId());
+    assertThat(bookResponse.name()).isEqualTo(book.getName());
+    assertThat(bookResponse.writers().size()).isEqualTo(1);
+    assertThat(bookResponse.writers().getFirst().id()).isEqualTo(writer.getId());
 
     Optional<Book> bookOptional = bookRepository.findById(book.getId());
     assertThat(bookOptional.isPresent()).isTrue();
-    bookOptional.ifPresent(
-        b -> {
-          assertThat(b.getWriters().size()).isEqualTo(1);
-          assertThat(b.getWriters().contains(writer)).isTrue();
-        });
+    bookOptional.ifPresent(b -> {
+      assertThat(b.getWriters().size()).isEqualTo(1);
+      assertThat(b.getWriters().contains(writer)).isTrue();
+    });
 
     Optional<Writer> writerOptional = writerRepository.findById(writer.getId());
     assertThat(writerOptional.isPresent()).isTrue();
-    writerOptional.ifPresent(
-        w -> {
-          assertThat(w.getBooks().size()).isEqualTo(1);
-          assertThat(w.getBooks().contains(book)).isTrue();
-        });
+    writerOptional.ifPresent(w -> {
+      assertThat(w.getBooks().size()).isEqualTo(1);
+      assertThat(w.getBooks().contains(book)).isTrue();
+    });
   }
 
   @Test
@@ -277,10 +307,7 @@ class WriterBookControllerTest implements MyContainers {
 
     String url =
         String.format(API_BOOKS_BOOK_ID_WRITERS_WRITER_ID_URL, book.getId(), writer.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Book> bookOptional = bookRepository.findById(book.getId());
     assertThat(bookOptional.isPresent()).isTrue();

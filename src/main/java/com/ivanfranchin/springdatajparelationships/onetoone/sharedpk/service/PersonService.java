@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.onetoone.sharedpk.service;
 
+import com.ivanfranchin.springdatajparelationships.onetoone.sharedpk.exception.PersonNotFoundException;
 import com.ivanfranchin.springdatajparelationships.onetoone.sharedpk.model.Person;
+import com.ivanfranchin.springdatajparelationships.onetoone.sharedpk.repository.PersonRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface PersonService {
+@RequiredArgsConstructor
+@Service
+public class PersonService {
 
-  Person validateAndGetPerson(Long id);
+  private final PersonRepository personRepository;
 
-  Person savePerson(Person person);
+  public Person validateAndGetPerson(Long id) {
+    return personRepository.findById(id).orElseThrow(() -> new PersonNotFoundException(id));
+  }
 
-  void deletePerson(Person person);
+  public Person savePerson(Person person) {
+    return personRepository.save(person);
+  }
+
+  public void deletePerson(Person person) {
+    personRepository.delete(person);
+  }
 }

@@ -15,21 +15,18 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.resttestclient.TestRestTemplate;
-import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureRestTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.context.ImportTestcontainers;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.client.RestTestClient;
 
-@AutoConfigureTestRestTemplate
+@AutoConfigureRestTestClient
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ImportTestcontainers(MyContainers.class)
-class TeamDetailControllerTest implements MyContainers {
+class TeamDetailControllerTests implements MyContainers {
 
-  @Autowired private TestRestTemplate testRestTemplate;
+  @Autowired private RestTestClient restTestClient;
 
   @Autowired private TeamRepository teamRepository;
 
@@ -43,29 +40,41 @@ class TeamDetailControllerTest implements MyContainers {
     Team team = teamRepository.save(getDefaultTeam());
 
     String url = String.format(API_TEAMS_TEAM_ID_URL, team.getId());
-    ResponseEntity<TeamResponse> responseEntity =
-        testRestTemplate.getForEntity(url, TeamResponse.class);
+    TeamResponse teamResponse =
+        restTestClient
+            .get()
+            .uri(url)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(TeamResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isEqualTo(team.getId());
-    assertThat(responseEntity.getBody().name()).isEqualTo(team.getName());
-    assertThat(responseEntity.getBody().teamDetail()).isNull();
+    assertThat(teamResponse.id()).isEqualTo(team.getId());
+    assertThat(teamResponse.name()).isEqualTo(team.getName());
+    assertThat(teamResponse.teamDetail()).isNull();
   }
 
   @Test
   void testCreateTeam() {
     CreateTeamRequest createTeamRequest = new CreateTeamRequest("White Team");
-    ResponseEntity<TeamResponse> responseEntity =
-        testRestTemplate.postForEntity(API_TEAMS_URL, createTeamRequest, TeamResponse.class);
+    TeamResponse teamResponse =
+        restTestClient
+            .post()
+            .uri(API_TEAMS_URL)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createTeamRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(TeamResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().id()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(createTeamRequest.name());
-    assertThat(responseEntity.getBody().teamDetail()).isNull();
+    assertThat(teamResponse.id()).isNotNull();
+    assertThat(teamResponse.name()).isEqualTo(createTeamRequest.name());
+    assertThat(teamResponse.teamDetail()).isNull();
 
-    Optional<Team> teamOptional = teamRepository.findById(responseEntity.getBody().id());
+    Optional<Team> teamOptional = teamRepository.findById(teamResponse.id());
     assertThat(teamOptional.isPresent()).isTrue();
     teamOptional.ifPresent(t -> assertThat(t.getName()).isEqualTo(createTeamRequest.name()));
   }
@@ -75,14 +84,20 @@ class TeamDetailControllerTest implements MyContainers {
     Team team = teamRepository.save(getDefaultTeam());
     UpdateTeamRequest updateTeamRequest = new UpdateTeamRequest("Black Team");
 
-    HttpEntity<UpdateTeamRequest> requestUpdate = new HttpEntity<>(updateTeamRequest);
     String url = String.format(API_TEAMS_TEAM_ID_URL, team.getId());
-    ResponseEntity<TeamResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, TeamResponse.class);
+    TeamResponse teamResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateTeamRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(TeamResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().name()).isEqualTo(updateTeamRequest.name());
+    assertThat(teamResponse.name()).isEqualTo(updateTeamRequest.name());
 
     Optional<Team> teamOptional = teamRepository.findById(team.getId());
     assertThat(teamOptional.isPresent()).isTrue();
@@ -94,10 +109,7 @@ class TeamDetailControllerTest implements MyContainers {
     Team team = teamRepository.save(getDefaultTeam());
 
     String url = String.format(API_TEAMS_TEAM_ID_URL, team.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Team> teamOptional = teamRepository.findById(team.getId());
     assertThat(teamOptional.isPresent()).isFalse();
@@ -110,23 +122,29 @@ class TeamDetailControllerTest implements MyContainers {
         new CreateTeamDetailRequest("This team is awesome");
 
     String url = String.format(API_TEAMS_TEAM_ID_TEAMS_DETAILS_URL, team.getId());
-    ResponseEntity<TeamResponse> responseEntity =
-        testRestTemplate.postForEntity(url, createTeamDetailRequest, TeamResponse.class);
+    TeamResponse teamResponse =
+        restTestClient
+            .post()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(createTeamDetailRequest)
+            .exchange()
+            .expectStatus()
+            .isCreated()
+            .returnResult(TeamResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().teamDetail()).isNotNull();
-    assertThat(responseEntity.getBody().teamDetail().description())
+    assertThat(teamResponse.teamDetail()).isNotNull();
+    assertThat(teamResponse.teamDetail().description())
         .isEqualTo(createTeamDetailRequest.description());
 
     Optional<Team> teamOptional = teamRepository.findById(team.getId());
     assertThat(teamOptional.isPresent()).isTrue();
-    teamOptional.ifPresent(
-        t -> {
-          assertThat(t.getTeamDetail()).isNotNull();
-          assertThat(t.getTeamDetail().getDescription())
-              .isEqualTo(createTeamDetailRequest.description());
-        });
+    teamOptional.ifPresent(t -> {
+      assertThat(t.getTeamDetail()).isNotNull();
+      assertThat(t.getTeamDetail().getDescription())
+          .isEqualTo(createTeamDetailRequest.description());
+    });
   }
 
   @Test
@@ -138,25 +156,30 @@ class TeamDetailControllerTest implements MyContainers {
     UpdateTeamDetailRequest updateTeamDetailRequest =
         new UpdateTeamDetailRequest("This team is excellent");
 
-    HttpEntity<UpdateTeamDetailRequest> requestUpdate = new HttpEntity<>(updateTeamDetailRequest);
     String url = String.format(API_TEAMS_TEAM_ID_TEAMS_DETAILS_URL, team.getId());
-    ResponseEntity<TeamResponse> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.PUT, requestUpdate, TeamResponse.class);
+    TeamResponse teamResponse =
+        restTestClient
+            .put()
+            .uri(url)
+            .contentType(MediaType.APPLICATION_JSON)
+            .body(updateTeamDetailRequest)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .returnResult(TeamResponse.class)
+            .getResponseBody();
 
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.OK);
-    assertThat(responseEntity.getBody()).isNotNull();
-    assertThat(responseEntity.getBody().teamDetail()).isNotNull();
-    assertThat(responseEntity.getBody().teamDetail().description())
+    assertThat(teamResponse.teamDetail()).isNotNull();
+    assertThat(teamResponse.teamDetail().description())
         .isEqualTo(updateTeamDetailRequest.description());
 
     Optional<Team> teamOptional = teamRepository.findById(team.getId());
     assertThat(teamOptional.isPresent()).isTrue();
-    teamOptional.ifPresent(
-        t -> {
-          assertThat(t.getTeamDetail()).isNotNull();
-          assertThat(t.getTeamDetail().getDescription())
-              .isEqualTo(updateTeamDetailRequest.description());
-        });
+    teamOptional.ifPresent(t -> {
+      assertThat(t.getTeamDetail()).isNotNull();
+      assertThat(t.getTeamDetail().getDescription())
+          .isEqualTo(updateTeamDetailRequest.description());
+    });
   }
 
   @Test
@@ -166,10 +189,7 @@ class TeamDetailControllerTest implements MyContainers {
     team = teamRepository.save(team);
 
     String url = String.format(API_TEAMS_TEAM_ID_TEAMS_DETAILS_URL, team.getId());
-    ResponseEntity<Void> responseEntity =
-        testRestTemplate.exchange(url, HttpMethod.DELETE, null, Void.class);
-
-    assertThat(responseEntity.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    restTestClient.delete().uri(url).exchange().expectStatus().isNoContent();
 
     Optional<Team> teamOptional = teamRepository.findById(team.getId());
     assertThat(teamOptional.isPresent()).isTrue();

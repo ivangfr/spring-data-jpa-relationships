@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.onetomany.compositepk.service;
 
+import com.ivanfranchin.springdatajparelationships.onetomany.compositepk.exception.PlayerNotFoundException;
 import com.ivanfranchin.springdatajparelationships.onetomany.compositepk.model.Player;
+import com.ivanfranchin.springdatajparelationships.onetomany.compositepk.repository.PlayerRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface PlayerService {
+@RequiredArgsConstructor
+@Service
+public class PlayerService {
 
-  Player validateAndGetPlayer(Long id);
+  private final PlayerRepository playerRepository;
 
-  Player savePlayer(Player player);
+  public Player validateAndGetPlayer(Long id) {
+    return playerRepository.findById(id).orElseThrow(() -> new PlayerNotFoundException(id));
+  }
 
-  void deletePlayer(Player player);
+  public Player savePlayer(Player player) {
+    return playerRepository.save(player);
+  }
+
+  public void deletePlayer(Player player) {
+    playerRepository.delete(player);
+  }
 }

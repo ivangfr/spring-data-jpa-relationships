@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.service;
 
+import com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.exception.ReviewerNotFoundException;
 import com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.model.Reviewer;
+import com.ivanfranchin.springdatajparelationships.manytomany.simplepkextracolumn.repository.ReviewerRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface ReviewerService {
+@RequiredArgsConstructor
+@Service
+public class ReviewerService {
 
-  Reviewer validateAndGetReviewer(Long id);
+  private final ReviewerRepository reviewerRepository;
 
-  Reviewer saveReviewer(Reviewer reviewer);
+  public Reviewer validateAndGetReviewer(Long id) {
+    return reviewerRepository.findById(id).orElseThrow(() -> new ReviewerNotFoundException(id));
+  }
 
-  void deleteReviewer(Reviewer reviewer);
+  public Reviewer saveReviewer(Reviewer reviewer) {
+    return reviewerRepository.save(reviewer);
+  }
+
+  public void deleteReviewer(Reviewer reviewer) {
+    reviewerRepository.delete(reviewer);
+  }
 }

@@ -1,12 +1,26 @@
 package com.ivanfranchin.springdatajparelationships.manytomany.simplepk.service;
 
+import com.ivanfranchin.springdatajparelationships.manytomany.simplepk.exception.WriterNotFoundException;
 import com.ivanfranchin.springdatajparelationships.manytomany.simplepk.model.Writer;
+import com.ivanfranchin.springdatajparelationships.manytomany.simplepk.repository.WriterRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
-public interface WriterService {
+@RequiredArgsConstructor
+@Service
+public class WriterService {
 
-  Writer validateAndGetWriter(Long id);
+  private final WriterRepository writerRepository;
 
-  Writer saveWriter(Writer writer);
+  public Writer validateAndGetWriter(Long id) {
+    return writerRepository.findById(id).orElseThrow(() -> new WriterNotFoundException(id));
+  }
 
-  void deleteWriter(Writer writer);
+  public Writer saveWriter(Writer writer) {
+    return writerRepository.save(writer);
+  }
+
+  public void deleteWriter(Writer writer) {
+    writerRepository.delete(writer);
+  }
 }
