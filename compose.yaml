@@ -3,6 +3,7 @@ services:
   postgres:
     image: 'postgres:19.0'
     container_name: 'postgres'
+    restart: 'unless-stopped'
     ports:
       - '5432:5432'
     environment:
